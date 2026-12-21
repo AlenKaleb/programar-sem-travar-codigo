@@ -1,0 +1,154 @@
+# Cofrinho, capítulo 10: o mesmo programa, agora num repositório Git.
+import csv
+import math
+import os
+from datetime import date
+
+LIMITE = 50000  # R$ 500,00 em centavos
+ARQUIVO = "gastos.csv"
+CAMPOS = ["data", "descricao", "categoria", "valor"]
+
+
+def ler_centavos(texto):
+    """Converte '12,50', '12.50', '1.000,50' ou 'R$ 12,50' em centavos.
+
+    Devolve None se o texto não for um valor positivo.
+    """
+    texto = texto.strip().removeprefix("R$").strip()
+    if "," in texto:
+        texto = texto.replace(".", "").replace(",", ".")
+    try:
+        valor = float(texto)
+    except ValueError:
+        return None
+    if not math.isfinite(valor) or valor <= 0:
+        return None
+    return round(valor * 100)
+
+
+def formatar_reais(centavos):
+    """Converte 1250 em 'R$ 12,50'."""
+    reais = centavos // 100
+    resto = centavos % 100
+    return f"R$ {reais},{resto:02d}"
+
+
+def situacao_do_limite(total, limite):
+    """Diz se o total passou do limite, está perto (80%) ou tranquilo."""
+    if total > limite:
+        return "passou"
+    usado = total * 100 // limite
+    if usado >= 80:
+        return "perto"
+    return "ok"
+
+
+def carregar_gastos(caminho):
+    """Lê o CSV e devolve uma lista de gastos (dicionários)."""
+    gastos = []
+    if not os.path.exists(caminho):
+        return gastos
+    with open(caminho, encoding="utf-8", newline="") as arquivo:
+        leitor = csv.DictReader(arquivo, delimiter=";")
+        for numero, linha in enumerate(leitor, start=2):
+            centavos = ler_centavos(linha["valor"])
+            if centavos is None:
+                print("Linha", numero, "ignorada: valor", linha["valor"])
+                continue
+            gastos.append({
+                "data": linha["data"],
+                "descricao": linha["descricao"],
+                "categoria": linha["categoria"],
+                "centavos": centavos,
+            })
+    return gastos
+
+
+def salvar_gasto(caminho, gasto):
+    """Acrescenta um gasto no fim do CSV, com cabeçalho se for novo."""
+    novo = not os.path.exists(caminho) or os.path.getsize(caminho) == 0
+    with open(caminho, "a", encoding="utf-8", newline="") as arquivo:
+        escritor = csv.writer(arquivo, delimiter=";")
+        if novo:
+            escritor.writerow(CAMPOS)
+        valor = formatar_reais(gasto["centavos"]).removeprefix("R$ ")
+        escritor.writerow([gasto["data"], gasto["descricao"],
+                           gasto["categoria"], valor])
+
+
+def total_por_categoria(gastos):
+    """Soma os centavos de cada categoria: {'Mercado': 38750, ...}."""
+    totais = {}
+    for gasto in gastos:
+        categoria = gasto["categoria"]
+        totais[categoria] = totais.get(categoria, 0) + gasto["centavos"]
+    return totais
+
+
+def total_geral(gastos):
+    """Soma os centavos de todos os gastos."""
+    total = 0
+    for gasto in gastos:
+        total = total + gasto["centavos"]
+    return total
+
+
+def centavos_do(gasto):
+    """Diz por qual valor ordenar um gasto."""
+    return gasto["centavos"]
+
+
+def maiores_gastos(gastos, quantos=3):
+    """Devolve os gastos de maior valor, do maior para o menor."""
+    ordenados = sorted(gastos, key=centavos_do, reverse=True)
+    return ordenados[:quantos]
+
+
+def mostrar_maiores(gastos):
+    print("Maiores gastos:")
+    for gasto in maiores_gastos(gastos):
+        valor = formatar_reais(gasto["centavos"])
+        print(f"  {gasto['descricao']} ({gasto['categoria']}): {valor}")
+
+
+def mostrar_totais(gastos):
+    for categoria, centavos in total_por_categoria(gastos).items():
+        print(f"  {categoria}: {formatar_reais(centavos)}")
+    print(f"  Total: {formatar_reais(total_geral(gastos))}")
+
+
+def anotar(gastos):
+    """Pergunta um gasto, salva no arquivo e devolve False ao sair."""
+    descricao = input("Com o que você gastou? (Enter para sair) ")
+    if descricao == "":
+        return False
+    categoria = input("Categoria (ex.: Mercado, Transporte)? ")
+    texto = input("Quanto custou (ex.: 12,50)? ")
+    centavos = ler_centavos(texto)
+    if centavos is None:
+        print(f'"{texto}" não é um valor. Use algo como 12,50.')
+        return True
+    gasto = {"data": date.today().isoformat(), "descricao": descricao,
+             "categoria": categoria, "centavos": centavos}
+    salvar_gasto(ARQUIVO, gasto)
+    gastos.append(gasto)
+    situacao = situacao_do_limite(total_geral(gastos), LIMITE)
+    if situacao == "passou":
+        print("Atenção: você passou do limite do mês.")
+    elif situacao == "perto":
+        print("Cuidado: você já usou 80% do limite.")
+    return True
+
+
+def main():
+    gastos = carregar_gastos(ARQUIVO)
+    print(f"{len(gastos)} gastos no arquivo.")
+    mostrar_totais(gastos)
+    while anotar(gastos):
+        pass
+    mostrar_totais(gastos)
+    mostrar_maiores(gastos)
+
+
+if __name__ == "__main__":
+    main()

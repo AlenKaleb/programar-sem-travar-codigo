@@ -1,0 +1,25 @@
+# Confere, a cada envio, que as soluções e as etapas do Cofrinho continuam passando.
+name: testes
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  testes:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -r requirements.txt
+      - name: Soluções, Cofrinho e evolução
+        env:
+          ALVO: solucoes
+        run: python -m pytest testes -q -p no:cacheprovider
